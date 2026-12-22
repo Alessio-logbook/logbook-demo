@@ -40,6 +40,27 @@ export type ItineraryItem = {
     sort_order: number;
 };
 
+export type ExpensePerson = {
+    id: string;
+    trip_id: string;
+    name: string;
+};
+
+export type ExpenseShare = {
+    person_id: string;
+    amount_cents: number;
+};
+
+export type Expense = {
+    id: string;
+    trip_id: string;
+    paid_by: string;
+    title: string;
+    amount_cents: number;
+    date: string;
+    expense_shares: ExpenseShare[];
+};
+
 const formatter = new Intl.DateTimeFormat("it-IT", {
     day: "numeric",
     month: "short",

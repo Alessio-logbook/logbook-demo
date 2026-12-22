@@ -15,6 +15,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ConfirmDialog } from "../../components/confirm-dialog";
 import { removeTripFiles } from "../../lib/storage";
 import { BookingsSection } from "./bookings-section";
+import { ExpensesSection } from "./expenses-section";
 import { ItinerarySection } from "./itinerary-section";
 import { PhotosSection } from "./photos-section";
 import { TripFormDialog } from "./trip-form-dialog";
@@ -45,6 +46,8 @@ const SectionContent = ({ section, trip }: { section: string; trip: Trip }) => {
             return <PhotosSection trip={trip} />;
         case "itinerario":
             return <ItinerarySection trip={trip} />;
+        case "spese":
+            return <ExpensesSection trip={trip} />;
         default:
             return (
                 <Typography
