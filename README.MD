@@ -10,8 +10,7 @@ Web app privata per organizzare un viaggio e conservarne i ricordi. Il perimetro
 
    ```bash
    npx supabase login
-   npx supabase link --project-ref <project-ref>
-   npx supabase db push
+   npx supabase db push --remote=<project-ref>
    ```
 
 4. In Supabase, sotto Authentication → URL Configuration, imposta come Site URL l'indirizzo dell'app (`http://localhost:5173` in sviluppo): serve ai link di conferma email.

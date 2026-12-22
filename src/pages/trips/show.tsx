@@ -17,6 +17,7 @@ import { removeTripFiles } from "../../lib/storage";
 import { BookingsSection } from "./bookings-section";
 import { ExpensesSection } from "./expenses-section";
 import { ItinerarySection } from "./itinerary-section";
+import { JournalSection } from "./journal/journal-section";
 import { PhotosSection } from "./photos-section";
 import { TripFormDialog } from "./trip-form-dialog";
 import { formatTripDates, type Trip } from "./types";
@@ -48,15 +49,8 @@ const SectionContent = ({ section, trip }: { section: string; trip: Trip }) => {
             return <ItinerarySection trip={trip} />;
         case "spese":
             return <ExpensesSection trip={trip} />;
-        default:
-            return (
-                <Typography
-                    color="text.secondary"
-                    sx={{ textAlign: "center", py: 3 }}
-                >
-                    Sezione in arrivo.
-                </Typography>
-            );
+        case "diario":
+            return <JournalSection trip={trip} />;
     }
 };
 
