@@ -1,4 +1,5 @@
 import type { AuthProvider } from "@refinedev/core";
+import { forgetPreviousUser } from "./query-client";
 import { supabaseClient } from "./supabase-client";
 
 const MESSAGES: Record<string, string> = {
@@ -28,6 +29,7 @@ const authProvider: AuthProvider = {
             password,
         });
         if (error) return fail("Accesso non riuscito", error);
+        forgetPreviousUser();
         return { success: true, redirectTo: "/trips" };
     },
     register: async ({ email, password }) => {
@@ -50,6 +52,7 @@ const authProvider: AuthProvider = {
                 },
             };
         }
+        forgetPreviousUser();
         return { success: true, redirectTo: "/trips" };
     },
     logout: async () => {

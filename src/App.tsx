@@ -17,6 +17,7 @@ import authProvider from "./providers/auth";
 import { dataProvider } from "./providers/data";
 import { i18nProvider } from "./providers/i18n";
 import { useNotificationProvider } from "./providers/notification";
+import { queryClient } from "./providers/query-client";
 
 const authTitle = (
     <Typography variant="h4" component="span" sx={{ fontWeight: 700 }}>
@@ -46,7 +47,10 @@ function App() {
                                 show: "/trips/:id",
                             },
                         ]}
-                        options={{ disableTelemetry: true }}
+                        options={{
+                            disableTelemetry: true,
+                            reactQuery: { clientConfig: queryClient },
+                        }}
                     >
                         <Routes>
                             <Route

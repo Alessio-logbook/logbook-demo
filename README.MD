@@ -19,3 +19,11 @@ Web app privata per organizzare un viaggio e conservarne i ricordi. Il perimetro
 
 - `npm run dev`: server di sviluppo
 - `npm run build`: typecheck e build di produzione
+
+## Deploy
+
+L'app è un sito statico: su Vercel basta importare il repository (la build è rilevata da sola e `vercel.json` gestisce gli indirizzi interni).
+
+1. Imposta le variabili d'ambiente `VITE_API_URL` e `VITE_SUPABASE_API_KEY` (chiave anon/publishable) **prima** della build.
+2. Applica le migrazioni al progetto Supabase remoto.
+3. In Supabase, sotto Authentication → URL Configuration, imposta l'indirizzo pubblico come Site URL e aggiungi `http://localhost:5173` ai Redirect URLs per lo sviluppo.
