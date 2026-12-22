@@ -28,6 +28,18 @@ export type Photo = {
     created_at: string;
 };
 
+export type ItineraryItem = {
+    id: string;
+    trip_id: string;
+    day: string;
+    title: string;
+    location: string | null;
+    /** Orario "HH:MM:SS". */
+    time: string | null;
+    notes: string | null;
+    sort_order: number;
+};
+
 const formatter = new Intl.DateTimeFormat("it-IT", {
     day: "numeric",
     month: "short",
@@ -42,4 +54,33 @@ export const formatTripDates = (trip: Trip) => {
     const start = formatDate(trip.start_date);
     const end = formatDate(trip.end_date);
     return start === end ? start : `${start} – ${end}`;
+};
+
+const dayFormatter = new Intl.DateTimeFormat("it-IT", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+});
+
+export const formatDay = (date: string) =>
+    dayFormatter.format(new Date(`${date}T00:00:00`));
+
+/** Giorno corrente nel fuso del dispositivo. */
+export const todayIso = () => {
+    const now = new Date();
+    const pad = (value: number) => String(value).padStart(2, "0");
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+
+/** Tutti i giorni tra due date, estremi inclusi. */
+export const tripDays = (start: string, end: string) => {
+    const days: string[] = [];
+    // In UTC ogni giorno dura 24 ore: nessun salto con l'ora legale.
+    const date = new Date(`${start}T00:00:00Z`);
+    for (let day = start; day <= end; ) {
+        days.push(day);
+        date.setUTCDate(date.getUTCDate() + 1);
+        day = date.toISOString().slice(0, 10);
+    }
+    return days;
 };
