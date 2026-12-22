@@ -5,18 +5,17 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogContentText from "@mui/material/DialogContentText";
-import DialogTitle from "@mui/material/DialogTitle";
 import Stack from "@mui/material/Stack";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import Typography from "@mui/material/Typography";
-import { useDelete, useOne } from "@refinedev/core";
+import { useDelete, useNotification, useOne } from "@refinedev/core";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { ConfirmDialog } from "../../components/confirm-dialog";
+import { removeTripFiles } from "../../lib/storage";
+import { BookingsSection } from "./bookings-section";
+import { PhotosSection } from "./photos-section";
 import { TripFormDialog } from "./trip-form-dialog";
 import { formatTripDates, type Trip } from "./types";
 
@@ -29,6 +28,32 @@ const SECTIONS = [
     { key: "diario", label: "Diario" },
 ];
 
+const SectionContent = ({ section, trip }: { section: string; trip: Trip }) => {
+    switch (section) {
+        case "biglietti":
+            return <BookingsSection key={section} trip={trip} type="ticket" />;
+        case "pernottamenti":
+            return (
+                <BookingsSection
+                    key={section}
+                    trip={trip}
+                    type="accommodation"
+                />
+            );
+        case "foto":
+            return <PhotosSection trip={trip} />;
+        default:
+            return (
+                <Typography
+                    color="text.secondary"
+                    sx={{ textAlign: "center", py: 3 }}
+                >
+                    Sezione in arrivo.
+                </Typography>
+            );
+    }
+};
+
 export const TripShow = () => {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -40,6 +65,25 @@ export const TripShow = () => {
         errorNotification: false,
     });
     const { mutate: remove, mutation: removal } = useDelete<Trip>();
+    const { open: notify } = useNotification();
+
+    const removeTrip = (target: Trip) =>
+        remove(
+            { resource: "trips", id: target.id },
+            {
+                onSuccess: () => {
+                    navigate("/trips", { replace: true });
+                    removeTripFiles(target).catch((error) => {
+                        console.error(error);
+                        notify?.({
+                            type: "error",
+                            message:
+                                "Viaggio eliminato, ma alcuni file sono rimasti nell'archivio",
+                        });
+                    });
+                },
+            },
+        );
 
     const section =
         SECTIONS.find(({ key }) => key === searchParams.get("sezione")) ??
@@ -128,44 +172,26 @@ export const TripShow = () => {
                 role="tabpanel"
                 id="sezione"
                 aria-labelledby={`tab-${section.key}`}
-                sx={{ py: 6, textAlign: "center" }}
+                sx={{ py: 3 }}
             >
-                <Typography color="text.secondary">
-                    {section.label}: sezione in arrivo.
-                </Typography>
+                <SectionContent section={section.key} trip={trip} />
             </Box>
 
             {dialog === "edit" && (
                 <TripFormDialog trip={trip} onClose={() => setDialog(null)} />
             )}
 
-            <Dialog open={dialog === "delete"} onClose={() => setDialog(null)}>
-                <DialogTitle>Eliminare il viaggio?</DialogTitle>
-                <DialogContent>
-                    <DialogContentText>
-                        «{trip.name}» e tutti i suoi contenuti verranno
-                        eliminati definitivamente.
-                    </DialogContentText>
-                </DialogContent>
-                <DialogActions>
-                    <Button onClick={() => setDialog(null)}>Annulla</Button>
-                    <Button
-                        color="error"
-                        disabled={removal.isPending}
-                        onClick={() =>
-                            remove(
-                                { resource: "trips", id: trip.id },
-                                {
-                                    onSuccess: () =>
-                                        navigate("/trips", { replace: true }),
-                                },
-                            )
-                        }
-                    >
-                        Elimina
-                    </Button>
-                </DialogActions>
-            </Dialog>
+            {dialog === "delete" && (
+                <ConfirmDialog
+                    title="Eliminare il viaggio?"
+                    busy={removal.isPending}
+                    onClose={() => setDialog(null)}
+                    onConfirm={() => removeTrip(trip)}
+                >
+                    «{trip.name}» e tutti i suoi contenuti verranno eliminati
+                    definitivamente.
+                </ConfirmDialog>
+            )}
         </>
     );
 };

@@ -10,7 +10,7 @@ import { useCreate, useUpdate } from "@refinedev/core";
 import { useForm } from "react-hook-form";
 import type { Trip } from "./types";
 
-type TripFormValues = Omit<Trip, "id">;
+type TripFormValues = Omit<Trip, "id" | "owner_id">;
 
 const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "JPY"];
 

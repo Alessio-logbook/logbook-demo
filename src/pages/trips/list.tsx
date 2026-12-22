@@ -1,16 +1,15 @@
 import Add from "@mui/icons-material/Add";
-import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Card from "@mui/material/Card";
 import CardActionArea from "@mui/material/CardActionArea";
 import CardContent from "@mui/material/CardContent";
-import CircularProgress from "@mui/material/CircularProgress";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useList } from "@refinedev/core";
 import { useState } from "react";
 import { Link } from "react-router";
+import { ListStatus } from "../../components/list-status";
 import { TripFormDialog } from "./trip-form-dialog";
 import { formatTripDates, type Trip } from "./types";
 
@@ -43,37 +42,12 @@ export const TripList = () => {
                 </Button>
             </Stack>
 
-            {query.isLoading && (
-                <Box sx={{ textAlign: "center", py: 6 }}>
-                    <CircularProgress />
-                </Box>
-            )}
-
-            {query.isError && (
-                <Alert
-                    severity="error"
-                    action={
-                        <Button
-                            color="inherit"
-                            size="small"
-                            onClick={() => query.refetch()}
-                        >
-                            Riprova
-                        </Button>
-                    }
-                >
-                    Non è stato possibile caricare i viaggi.
-                </Alert>
-            )}
-
-            {query.isSuccess && result.data.length === 0 && (
-                <Typography
-                    color="text.secondary"
-                    sx={{ textAlign: "center", py: 6 }}
-                >
-                    Non hai ancora viaggi. Crea il primo per iniziare.
-                </Typography>
-            )}
+            <ListStatus
+                query={query}
+                count={result.data.length}
+                empty="Non hai ancora viaggi. Crea il primo per iniziare."
+                error="Non è stato possibile caricare i viaggi."
+            />
 
             <Box
                 sx={{

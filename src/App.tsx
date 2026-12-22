@@ -6,7 +6,6 @@ import {
     AuthPage,
     ErrorComponent,
     RefineSnackbarProvider,
-    useNotificationProvider,
 } from "@refinedev/mui";
 import routerProvider from "@refinedev/react-router";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router";
@@ -17,6 +16,7 @@ import { TripShow } from "./pages/trips/show";
 import authProvider from "./providers/auth";
 import { dataProvider } from "./providers/data";
 import { i18nProvider } from "./providers/i18n";
+import { useNotificationProvider } from "./providers/notification";
 
 const authTitle = (
     <Typography variant="h4" component="span" sx={{ fontWeight: 700 }}>
