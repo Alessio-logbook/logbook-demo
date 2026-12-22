@@ -1,239 +1,79 @@
-import { AuthProvider } from "@refinedev/core";
+import type { AuthProvider } from "@refinedev/core";
 import { supabaseClient } from "./supabase-client";
 
+const MESSAGES: Record<string, string> = {
+    invalid_credentials: "Email o password non corretti.",
+    email_not_confirmed:
+        "Devi prima confermare l'indirizzo email dal link che ti abbiamo inviato.",
+    user_already_exists: "Esiste già un account con questa email.",
+    weak_password: "La password è troppo debole: usane una più lunga.",
+    email_address_invalid: "Indirizzo email non valido.",
+    over_email_send_rate_limit:
+        "Troppe email inviate: riprova tra qualche minuto.",
+    over_request_rate_limit: "Troppi tentativi: riprova tra qualche minuto.",
+};
+
+const fail = (title: string, error: { code?: string; message: string }) => ({
+    success: false,
+    error: {
+        name: title,
+        message: MESSAGES[error.code ?? ""] ?? error.message,
+    },
+});
+
 const authProvider: AuthProvider = {
-    login: async ({ email, password, providerName }) => {
-        // sign in with oauth
-        try {
-            if (providerName) {
-                const { data, error } =
-                    await supabaseClient.auth.signInWithOAuth({
-                        provider: providerName,
-                    });
-
-                if (error) {
-                    return {
-                        success: false,
-                        error,
-                    };
-                }
-
-                if (data?.url) {
-                    return {
-                        success: true,
-                        redirectTo: "/",
-                    };
-                }
-            }
-
-            // sign in with email and password
-            const { data, error } =
-                await supabaseClient.auth.signInWithPassword({
-                    email,
-                    password,
-                });
-
-            if (error) {
-                return {
-                    success: false,
-                    error,
-                };
-            }
-
-            if (data?.user) {
-                return {
-                    success: true,
-                    redirectTo: "/",
-                };
-            }
-        } catch (error: any) {
-            return {
-                success: false,
-                error,
-            };
-        }
-
-        return {
-            success: false,
-            error: {
-                message: "Login failed",
-                name: "Invalid email or password",
-            },
-        };
+    login: async ({ email, password }) => {
+        const { error } = await supabaseClient.auth.signInWithPassword({
+            email,
+            password,
+        });
+        if (error) return fail("Accesso non riuscito", error);
+        return { success: true, redirectTo: "/trips" };
     },
     register: async ({ email, password }) => {
-        try {
-            const { data, error } = await supabaseClient.auth.signUp({
-                email,
-                password,
-            });
+        const { data, error } = await supabaseClient.auth.signUp({
+            email,
+            password,
+            options: { emailRedirectTo: window.location.origin },
+        });
+        if (error) return fail("Registrazione non riuscita", error);
 
-            if (error) {
-                return {
-                    success: false,
-                    error,
-                };
-            }
-
-            if (data) {
-                return {
-                    success: true,
-                    redirectTo: "/",
-                };
-            }
-        } catch (error: any) {
+        // Senza sessione, Supabase attende la conferma dell'indirizzo email.
+        if (!data.session) {
             return {
-                success: false,
-                error,
+                success: true,
+                redirectTo: "/login",
+                successNotification: {
+                    message: "Controlla la tua email",
+                    description:
+                        "Apri il link di conferma che ti abbiamo inviato, poi accedi.",
+                },
             };
         }
-
-        return {
-            success: false,
-            error: {
-                message: "Register failed",
-                name: "Invalid email or password",
-            },
-        };
-    },
-    forgotPassword: async ({ email }) => {
-        try {
-            const { data, error } =
-                await supabaseClient.auth.resetPasswordForEmail(email, {
-                    redirectTo: `${window.location.origin}/update-password`,
-                });
-
-            if (error) {
-                return {
-                    success: false,
-                    error,
-                };
-            }
-
-            if (data) {
-                return {
-                    success: true,
-                };
-            }
-        } catch (error: any) {
-            return {
-                success: false,
-                error,
-            };
-        }
-
-        return {
-            success: false,
-            error: {
-                message: "Forgot password failed",
-                name: "Invalid email",
-            },
-        };
-    },
-    updatePassword: async ({ password }) => {
-        try {
-            const { data, error } = await supabaseClient.auth.updateUser({
-                password,
-            });
-
-            if (error) {
-                return {
-                    success: false,
-                    error,
-                };
-            }
-
-            if (data) {
-                return {
-                    success: true,
-                    redirectTo: "/",
-                };
-            }
-        } catch (error: any) {
-            return {
-                success: false,
-                error,
-            };
-        }
-        return {
-            success: false,
-            error: {
-                message: "Update password failed",
-                name: "Invalid password",
-            },
-        };
+        return { success: true, redirectTo: "/trips" };
     },
     logout: async () => {
-        const { error } = await supabaseClient.auth.signOut();
-
-        if (error) {
-            return {
-                success: false,
-                error,
-            };
-        }
-
-        return {
-            success: true,
-            redirectTo: "/",
-        };
+        // "local": esce solo da questo dispositivo.
+        const { error } = await supabaseClient.auth.signOut({ scope: "local" });
+        if (error) return fail("Uscita non riuscita", error);
+        return { success: true, redirectTo: "/login" };
     },
     onError: async (error) => {
-        console.error(error);
+        if (error?.statusCode === 401 || error?.code === "PGRST301") {
+            return { logout: true, redirectTo: "/login", error };
+        }
         return { error };
     },
     check: async () => {
-        try {
-            const { data } = await supabaseClient.auth.getSession();
-            const { session } = data;
-
-            if (!session) {
-                return {
-                    authenticated: false,
-                    error: {
-                        message: "Check failed",
-                        name: "Session not found",
-                    },
-                    logout: true,
-                    redirectTo: "/login",
-                };
-            }
-        } catch (error: any) {
-            return {
-                authenticated: false,
-                error: error || {
-                    message: "Check failed",
-                    name: "Not authenticated",
-                },
-                logout: true,
-                redirectTo: "/login",
-            };
-        }
-
-        return {
-            authenticated: true,
-        };
-    },
-    getPermissions: async () => {
-        const user = await supabaseClient.auth.getUser();
-
-        if (user) {
-            return user.data.user?.role;
-        }
-
-        return null;
+        const { data } = await supabaseClient.auth.getSession();
+        return data.session
+            ? { authenticated: true }
+            : { authenticated: false, redirectTo: "/login" };
     },
     getIdentity: async () => {
-        const { data } = await supabaseClient.auth.getUser();
-
-        if (data?.user) {
-            return {
-                ...data.user,
-                name: data.user.email,
-            };
-        }
-
-        return null;
+        const { data } = await supabaseClient.auth.getSession();
+        const user = data.session?.user;
+        return user ? { id: user.id, name: user.email } : null;
     },
 };
 

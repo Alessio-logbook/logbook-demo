@@ -1,49 +1,22 @@
 # logbook
 
-<div align="center" style="margin: 30px;">
-    <a href="https://refine.dev">
-    <img alt="refine logo" src="https://refine.ams3.cdn.digitaloceanspaces.com/readme/refine-readme-banner.png">
-    </a>
-</div>
-<br/>
+Web app privata per organizzare un viaggio e conservarne i ricordi. Il perimetro è descritto in `PROJECT (3).md`.
 
-This [Refine](https://github.com/refinedev/refine) project was generated with [create refine-app](https://github.com/refinedev/refine/tree/master/packages/create-refine-app).
+## Configurazione
 
-## Getting Started
+1. `npm install`
+2. Copia `.env.example` in `.env` e inserisci URL e chiave anon/publishable del progetto Supabase (mai la `service_role`).
+3. Applica le migrazioni in `supabase/migrations`, in ordine:
 
-A React Framework for building internal tools, admin panels, dashboards & B2B apps with unmatched flexibility ✨
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <project-ref>
+   npx supabase db push
+   ```
 
-Refine's hooks and components simplifies the development process and eliminates the repetitive tasks by providing industry-standard solutions for crucial aspects of a project, including authentication, access control, routing, networking, state management, and i18n.
+4. In Supabase, sotto Authentication → URL Configuration, imposta come Site URL l'indirizzo dell'app (`http://localhost:5173` in sviluppo): serve ai link di conferma email.
 
-## Available Scripts
+## Comandi
 
-### Running the development server.
-
-```bash
-    npm run dev
-```
-
-### Building for production.
-
-```bash
-    npm run build
-```
-
-### Running the production server.
-
-```bash
-    npm run start
-```
-
-## Learn More
-
-To learn more about **Refine**, please check out the [Documentation](https://refine.dev/docs)
-
-- **Supabase Data Provider** [Docs](https://refine.dev/docs/core/providers/data-provider/#overview)
-- **Material UI** [Docs](https://refine.dev/docs/ui-frameworks/mui/tutorial/)
-- **React Router** [Docs](https://refine.dev/docs/core/providers/router-provider/)
-
-
-## License
-
-MIT
+- `npm run dev`: server di sviluppo
+- `npm run build`: typecheck e build di produzione

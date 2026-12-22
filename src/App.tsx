@@ -1,75 +1,112 @@
-import { 
-    Refine,
-    GitHubBanner, 
-    WelcomePage,
-    Authenticated, 
-} from '@refinedev/core';
-import { DevtoolsPanel, DevtoolsProvider } from "@refinedev/devtools";
-import { RefineKbar, RefineKbarProvider } from "@refinedev/kbar";
-
-    import { AuthPage,ErrorComponent
-,useNotificationProvider
-,RefineSnackbarProvider
-,ThemedLayout} from '@refinedev/mui';
-
-import { liveProvider } from "@refinedev/supabase";
 import CssBaseline from "@mui/material/CssBaseline";
 import GlobalStyles from "@mui/material/GlobalStyles";
-import { BrowserRouter, Route, Routes, Outlet } from "react-router";
-import routerProvider, { NavigateToResource, CatchAllNavigate, UnsavedChangesNotifier, DocumentTitleHandler } from "@refinedev/react-router";
-import { supabaseClient } from "./providers/supabase-client";
-import { dataProvider } from "./providers/data";
+import Typography from "@mui/material/Typography";
+import { Authenticated, Refine } from "@refinedev/core";
+import {
+    AuthPage,
+    ErrorComponent,
+    RefineSnackbarProvider,
+    useNotificationProvider,
+} from "@refinedev/mui";
+import routerProvider from "@refinedev/react-router";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router";
+import { Layout } from "./components/layout";
 import { ColorModeContextProvider } from "./contexts/color-mode";
-import { Header } from "./components/header";
+import { TripList } from "./pages/trips/list";
+import { TripShow } from "./pages/trips/show";
 import authProvider from "./providers/auth";
+import { dataProvider } from "./providers/data";
+import { i18nProvider } from "./providers/i18n";
 
-
-
+const authTitle = (
+    <Typography variant="h4" component="span" sx={{ fontWeight: 700 }}>
+        logbook
+    </Typography>
+);
 
 function App() {
-    
-
-    
-    
     return (
         <BrowserRouter>
-        <GitHubBanner />
-        <RefineKbarProvider>
             <ColorModeContextProvider>
-<CssBaseline />
-<GlobalStyles styles={{ html: { WebkitFontSmoothing: "auto" } }} />
-<RefineSnackbarProvider>
-            <DevtoolsProvider>
-                <Refine dataProvider={dataProvider}
-liveProvider={liveProvider(supabaseClient)}
-authProvider={authProvider}
-routerProvider={routerProvider}
-notificationProvider={useNotificationProvider} 
-                    options={{
-                        syncWithLocation: true,
-                        warnWhenUnsavedChanges: true,
-                            projectId: "t2uBat-J6DK16-0QGA8A",
-                        
-                    }}
-                >
-
-
+                <CssBaseline />
+                <GlobalStyles
+                    styles={{ html: { WebkitFontSmoothing: "auto" } }}
+                />
+                <RefineSnackbarProvider>
+                    <Refine
+                        dataProvider={dataProvider}
+                        authProvider={authProvider}
+                        routerProvider={routerProvider}
+                        notificationProvider={useNotificationProvider}
+                        i18nProvider={i18nProvider}
+                        resources={[
+                            {
+                                name: "trips",
+                                list: "/trips",
+                                show: "/trips/:id",
+                            },
+                        ]}
+                        options={{ disableTelemetry: true }}
+                    >
                         <Routes>
-                            <Route index element={<WelcomePage />} />
+                            <Route
+                                element={
+                                    <Authenticated
+                                        key="private"
+                                        redirectOnFail="/login"
+                                    >
+                                        <Layout />
+                                    </Authenticated>
+                                }
+                            >
+                                <Route
+                                    index
+                                    element={<Navigate to="/trips" replace />}
+                                />
+                                <Route path="/trips" element={<TripList />} />
+                                <Route
+                                    path="/trips/:id"
+                                    element={<TripShow />}
+                                />
+                                <Route path="*" element={<ErrorComponent />} />
+                            </Route>
+                            <Route
+                                element={
+                                    <Authenticated
+                                        key="public"
+                                        fallback={<Outlet />}
+                                    >
+                                        <Navigate to="/trips" replace />
+                                    </Authenticated>
+                                }
+                            >
+                                <Route
+                                    path="/login"
+                                    element={
+                                        <AuthPage
+                                            type="login"
+                                            title={authTitle}
+                                            forgotPasswordLink={false}
+                                            rememberMe={false}
+                                        />
+                                    }
+                                />
+                                <Route
+                                    path="/register"
+                                    element={
+                                        <AuthPage
+                                            type="register"
+                                            title={authTitle}
+                                        />
+                                    }
+                                />
+                            </Route>
                         </Routes>
-                    <RefineKbar />
-                    <UnsavedChangesNotifier />
-                    <DocumentTitleHandler />
-                </Refine>
-            <DevtoolsPanel />
-            </DevtoolsProvider>
-            </RefineSnackbarProvider>
-
-
-</ColorModeContextProvider>
-        </RefineKbarProvider>
+                    </Refine>
+                </RefineSnackbarProvider>
+            </ColorModeContextProvider>
         </BrowserRouter>
-      );
-};
+    );
+}
 
 export default App;
