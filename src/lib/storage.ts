@@ -4,8 +4,12 @@ import { supabaseClient } from "../providers/supabase-client";
 
 export type Bucket = "bookings" | "photos";
 
-// Stessi limiti impostati sui bucket nella migrazione SQL.
-const MAX_SIZE_MB = 20;
+// I bucket accettano file fino a 20 MB (vedi la migrazione SQL).
+const MAX_SIZE_MB: Record<Bucket, number> = {
+    bookings: 20,
+    // Le foto vengono ridotte prima del caricamento: l'originale può superare il limite.
+    photos: 60,
+};
 const EXTENSIONS: Record<Bucket, Record<string, string>> = {
     bookings: {
         "application/pdf": "pdf",
@@ -29,14 +33,14 @@ export const fileProblem = (bucket: Bucket, file: File) => {
         return `Formato non supportato (ammessi: ${names})`;
     }
     if (file.size === 0) return "Il file è vuoto";
-    if (file.size > MAX_SIZE_MB * 1024 * 1024) {
-        return `Il file supera ${MAX_SIZE_MB} MB`;
+    if (file.size > MAX_SIZE_MB[bucket] * 1024 * 1024) {
+        return `Il file supera ${MAX_SIZE_MB[bucket]} MB`;
     }
     return undefined;
 };
 
-export const removeFile = async (bucket: Bucket, path: string) => {
-    const { error } = await supabaseClient.storage.from(bucket).remove([path]);
+export const removeFile = async (bucket: Bucket, ...paths: string[]) => {
+    const { error } = await supabaseClient.storage.from(bucket).remove(paths);
     if (error) throw error;
 };
 

@@ -1,47 +1,58 @@
-import ArrowBack from "@mui/icons-material/ArrowBack";
-import DeleteOutline from "@mui/icons-material/DeleteOutline";
-import EditOutlined from "@mui/icons-material/EditOutlined";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
-import Stack from "@mui/material/Stack";
-import Tab from "@mui/material/Tab";
-import Tabs from "@mui/material/Tabs";
+import { ThemeProvider } from "@mui/material/styles";
 import Typography from "@mui/material/Typography";
-import { useDelete, useNotification, useOne } from "@refinedev/core";
-import { useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { ConfirmDialog } from "../../components/confirm-dialog";
-import { removeTripFiles } from "../../lib/storage";
+import { useOne } from "@refinedev/core";
+import { useMemo } from "react";
+import { useParams, useSearchParams } from "react-router";
+import { openNotebook } from "../../components/paper";
+import { CARD, createAppTheme, paperSurface } from "../../theme";
 import { BookingsSection } from "./bookings-section";
 import { ExpensesSection } from "./expenses-section";
 import { ItinerarySection } from "./itinerary-section";
 import { JournalSection } from "./journal/journal-section";
+import { OverviewSection } from "./overview-section";
 import { PhotosSection } from "./photos-section";
-import { TripFormDialog } from "./trip-form-dialog";
-import { formatTripDates, type Trip } from "./types";
+import { SECTIONS, type SectionKey, SectionTabs } from "./section-tabs";
+import { SettingsSection } from "./settings-section";
+import { type Trip, TRIP_SELECT } from "./types";
 
-const SECTIONS = [
-    { key: "biglietti", label: "Biglietti" },
-    { key: "pernottamenti", label: "Pernottamenti" },
-    { key: "foto", label: "Foto" },
-    { key: "itinerario", label: "Itinerario" },
-    { key: "spese", label: "Spese" },
-    { key: "diario", label: "Diario" },
-];
+const VISUALLY_HIDDEN = {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+} as const;
 
-const SectionContent = ({ section, trip }: { section: string; trip: Trip }) => {
+const SETTINGS = { key: "impostazioni", label: "Impostazioni" } as const;
+
+const SectionContent = ({
+    section,
+    trip,
+}: {
+    section: Exclude<SectionKey, "panoramica"> | typeof SETTINGS.key;
+    trip: Trip;
+}) => {
     switch (section) {
-        case "biglietti":
-            return <BookingsSection key={section} trip={trip} type="ticket" />;
-        case "pernottamenti":
+        case "documenti":
             return (
-                <BookingsSection
-                    key={section}
-                    trip={trip}
-                    type="accommodation"
-                />
+                <Box
+                    sx={{
+                        display: "grid",
+                        gridTemplateColumns: {
+                            xs: "minmax(0, 1fr)",
+                            md: "repeat(2, minmax(0, 1fr))",
+                        },
+                        rowGap: 5,
+                        columnGap: 10,
+                    }}
+                >
+                    <BookingsSection trip={trip} type="ticket" />
+                    <BookingsSection trip={trip} type="accommodation" />
+                </Box>
             );
         case "foto":
             return <PhotosSection trip={trip} />;
@@ -51,49 +62,27 @@ const SectionContent = ({ section, trip }: { section: string; trip: Trip }) => {
             return <ExpensesSection trip={trip} />;
         case "diario":
             return <JournalSection trip={trip} />;
+        case "impostazioni":
+            return <SettingsSection trip={trip} />;
     }
 };
 
 export const TripShow = () => {
     const { id } = useParams();
-    const navigate = useNavigate();
-    const [searchParams, setSearchParams] = useSearchParams();
-    const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
+    const [searchParams] = useSearchParams();
     const { result: trip, query } = useOne<Trip>({
         resource: "trips",
         id,
+        meta: { select: TRIP_SELECT },
         errorNotification: false,
     });
-    const { mutate: remove, mutation: removal } = useDelete<Trip>();
-    const { open: notify } = useNotification();
+    const theme = useMemo(() => createAppTheme(trip?.color), [trip?.color]);
 
-    const removeTrip = (target: Trip) =>
-        remove(
-            { resource: "trips", id: target.id },
-            {
-                onSuccess: () => {
-                    navigate("/trips", { replace: true });
-                    removeTripFiles(target).catch((error) => {
-                        console.error(error);
-                        notify?.({
-                            type: "error",
-                            message:
-                                "Viaggio eliminato, ma alcuni file sono rimasti nell'archivio",
-                        });
-                    });
-                },
-            },
-        );
-
-    const section =
-        SECTIONS.find(({ key }) => key === searchParams.get("sezione")) ??
-        SECTIONS[0];
-
-    const back = (
-        <Button component={Link} to="/trips" startIcon={<ArrowBack />}>
-            I miei viaggi
-        </Button>
-    );
+    const requested = searchParams.get("sezione");
+    const { key: section, label } =
+        requested === "impostazioni"
+            ? SETTINGS
+            : (SECTIONS.find(({ key }) => key === requested) ?? SECTIONS[0]);
 
     if (query.isLoading) {
         return (
@@ -105,93 +94,73 @@ export const TripShow = () => {
 
     if (!trip) {
         return (
-            <Stack spacing={2} alignItems="flex-start">
-                {back}
-                <Alert severity="error" sx={{ width: "100%" }}>
-                    Viaggio non trovato o non raggiungibile.
-                </Alert>
-            </Stack>
+            <Alert severity="error" sx={{ m: 2 }}>
+                Viaggio non trovato o non raggiungibile.
+            </Alert>
         );
     }
 
     return (
-        <>
-            {back}
-            <Stack
-                direction={{ xs: "column", sm: "row" }}
-                justifyContent="space-between"
-                spacing={2}
-                sx={{ mt: 1, mb: 2 }}
-            >
-                <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                    <Typography variant="h5" component="h1">
-                        {trip.name}
-                    </Typography>
-                    <Typography color="text.secondary">
-                        {trip.destination} · {formatTripDates(trip)}
-                    </Typography>
-                </Box>
-                <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
-                    <Button
-                        startIcon={<EditOutlined />}
-                        onClick={() => setDialog("edit")}
-                    >
-                        Modifica
-                    </Button>
-                    <Button
-                        color="error"
-                        startIcon={<DeleteOutline />}
-                        onClick={() => setDialog("delete")}
-                    >
-                        Elimina
-                    </Button>
-                </Stack>
-            </Stack>
-
-            <Tabs
-                value={section.key}
-                onChange={(_, key) =>
-                    setSearchParams({ sezione: key }, { replace: true })
-                }
-                variant="scrollable"
-                allowScrollButtonsMobile
-                aria-label="Sezioni del viaggio"
-                sx={{ borderBottom: 1, borderColor: "divider" }}
-            >
-                {SECTIONS.map(({ key, label }) => (
-                    <Tab
-                        key={key}
-                        value={key}
-                        label={label}
-                        id={`tab-${key}`}
-                        aria-controls="sezione"
-                    />
-                ))}
-            </Tabs>
+        <ThemeProvider theme={theme}>
             <Box
-                role="tabpanel"
-                id="sezione"
-                aria-labelledby={`tab-${section.key}`}
-                sx={{ py: 3 }}
+                sx={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    px: { sm: 2 },
+                    pb: { sm: 5 },
+                }}
             >
-                <SectionContent section={section.key} trip={trip} />
-            </Box>
-
-            {dialog === "edit" && (
-                <TripFormDialog trip={trip} onClose={() => setDialog(null)} />
-            )}
-
-            {dialog === "delete" && (
-                <ConfirmDialog
-                    title="Eliminare il viaggio?"
-                    busy={removal.isPending}
-                    onClose={() => setDialog(null)}
-                    onConfirm={() => removeTrip(trip)}
+                <Box
+                    component="main"
+                    sx={{
+                        flex: 1,
+                        minWidth: 0,
+                        minHeight: {
+                            xs: "calc(100dvh - 56px)",
+                            sm: "calc(100dvh - 110px)",
+                        },
+                        p: { xs: 1.5, sm: 3, md: 5 },
+                        pr: { xs: 1.25 },
+                        // Da tablet in su la pagina è un foglio appoggiato sul tavolo.
+                        backgroundColor: { xs: "transparent", sm: CARD },
+                        backgroundImage: {
+                            xs: "none",
+                            sm: paperSurface.backgroundImage,
+                        },
+                        boxShadow: {
+                            sm: "0 1px 3px rgba(50,40,20,.3), 0 14px 30px -18px rgba(50,40,20,.5)",
+                        },
+                        borderRadius: { sm: "4px 0 0 4px" },
+                        ...((section === "panoramica" ||
+                            section === "documenti") &&
+                            openNotebook),
+                    }}
                 >
-                    «{trip.name}» e tutti i suoi contenuti verranno eliminati
-                    definitivamente.
-                </ConfirmDialog>
-            )}
-        </>
+                    {section === "panoramica" ? (
+                        <OverviewSection trip={trip} />
+                    ) : (
+                        <>
+                            {/* La sezione è già indicata dalla linguetta: il titolo serve solo
+                                agli screen reader. Le impostazioni non hanno linguetta. */}
+                            <Typography
+                                variant="h4"
+                                component="h1"
+                                sx={
+                                    section === "impostazioni"
+                                        ? { mb: 3 }
+                                        : VISUALLY_HIDDEN
+                                }
+                            >
+                                {label}
+                            </Typography>
+                            <SectionContent section={section} trip={trip} />
+                        </>
+                    )}
+                </Box>
+                <SectionTabs
+                    current={section === "impostazioni" ? undefined : section}
+                />
+            </Box>
+        </ThemeProvider>
     );
 };

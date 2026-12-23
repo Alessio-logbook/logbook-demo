@@ -1,7 +1,16 @@
 import Box from "@mui/material/Box";
-import type Konva from "konva";
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import InputBase from "@mui/material/InputBase";
+import Konva from "konva";
 import {
+    type PointerEvent,
+    type ReactNode,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
+import {
+    Circle,
     Group,
     Image as KonvaImage,
     Layer,
@@ -13,19 +22,22 @@ import {
 } from "react-konva";
 import {
     clampFontSize,
-    FONT_FAMILY,
+    FONTS,
     type JournalElement,
     type JournalPage,
     keepOnPage,
     PAGE_HEIGHT,
     PAGE_WIDTH,
     type PhotoElement,
+    type SlotElement,
     type StrokeElement,
     type TextElement,
     type Tool,
     touchesStroke,
 } from "./model";
 
+const HINT_COLOR = "#75694f";
+const LINE_HEIGHT = 1.25;
 const ERASER_RADIUS = 10;
 const MIN_POINT_DISTANCE = 2;
 
@@ -57,9 +69,10 @@ const settleDrag = (node: Konva.Node) => {
 
 const TextNode = ({
     element,
+    hidden,
     onChange,
     onEdit,
-}: ElementProps<TextElement> & { onEdit: () => void }) => (
+}: ElementProps<TextElement> & { hidden: boolean; onEdit: () => void }) => (
     <Text
         id={element.id}
         name="element"
@@ -69,8 +82,10 @@ const TextNode = ({
         text={element.text}
         fill={element.color}
         fontSize={element.fontSize}
-        fontFamily={FONT_FAMILY}
-        lineHeight={1.25}
+        fontFamily={FONTS[element.font ?? "body"]}
+        fontStyle={element.font === "title" ? "700" : "normal"}
+        lineHeight={LINE_HEIGHT}
+        opacity={hidden ? 0 : 1}
         draggable
         onDblClick={onEdit}
         onDblTap={onEdit}
@@ -159,6 +174,129 @@ const PhotoNode = ({
     );
 };
 
+/** Spunto o cornice: un tocco lo completa, la crocetta lo toglie. */
+const HintNode = ({
+    element,
+    scale,
+    hidden,
+    onChange,
+    onUse,
+    onRemove,
+}: ElementProps<TextElement | SlotElement> & {
+    scale: number;
+    hidden: boolean;
+    onUse: () => void;
+    onRemove: () => void;
+}) => {
+    const isSlot = element.type === "slot";
+    const text = isSlot
+        ? {
+              text: "+\nAggiungi una foto",
+              fontSize: 22,
+              fontFamily: FONTS.body,
+              align: "center",
+          }
+        : {
+              text: element.text,
+              fontSize: element.fontSize,
+              fontFamily: FONTS[element.font ?? "body"],
+              fontStyle: element.font === "title" ? "700" : "italic",
+          };
+    const { width } = element;
+    const { text: content, fontSize, fontFamily, fontStyle } = {
+        fontStyle: "normal",
+        ...text,
+    };
+    const textHeight = useMemo(
+        () =>
+            new Konva.Text({
+                text: content,
+                fontSize,
+                fontFamily,
+                fontStyle,
+                width,
+                lineHeight: LINE_HEIGHT,
+            }).height(),
+        [content, fontSize, fontFamily, fontStyle, width],
+    );
+    const height = isSlot ? element.height : textHeight;
+    const setCursor = (cursor: string) => (event: Konva.KonvaEventObject<MouseEvent>) => {
+        event.target.getStage()!.container().style.cursor = cursor;
+    };
+    // La crocetta resta della stessa misura su ogni schermo.
+    const cross = 4 / scale;
+    // Dentro l'angolo della cornice: sul bordo la coprirebbero le maniglie di ciò che sta accanto.
+    const inset = 18 / scale;
+    return (
+        <Group
+            x={element.x}
+            y={element.y}
+            width={width}
+            height={height}
+            visible={!hidden}
+            draggable
+            onClick={onUse}
+            onTap={onUse}
+            onMouseEnter={setCursor("pointer")}
+            onMouseLeave={setCursor("")}
+            onDragEnd={({ target }) => onChange(settleDrag(target))}
+        >
+            <Rect
+                x={isSlot ? 0 : -8}
+                y={isSlot ? 0 : -6}
+                width={width + (isSlot ? 0 : 16)}
+                height={height + (isSlot ? 0 : 12)}
+                fill={isSlot ? "rgba(255, 253, 247, 0.75)" : "rgba(222, 203, 150, 0.16)"}
+                stroke="#a08e6c"
+                strokeWidth={isSlot ? 1.5 : 0}
+                dash={[9, 7]}
+                cornerRadius={2}
+            />
+            <Text
+                {...text}
+                width={width}
+                y={isSlot ? (height - textHeight) / 2 : 0}
+                lineHeight={LINE_HEIGHT}
+                fill={HINT_COLOR}
+                listening={false}
+            />
+            <Group
+                x={isSlot ? width - inset : width + 8 / scale}
+                y={isSlot ? inset : -6}
+                name="remove-hint"
+                onClick={(event) => {
+                    event.cancelBubble = true;
+                    onRemove();
+                }}
+                onTap={(event) => {
+                    event.cancelBubble = true;
+                    onRemove();
+                }}
+            >
+                <Circle
+                    radius={10 / scale}
+                    hitStrokeWidth={14 / scale}
+                    fill="#fffdf7"
+                    stroke="#a08e6c"
+                    strokeWidth={1 / scale}
+                />
+                <Line
+                    points={[-cross, -cross, cross, cross]}
+                    stroke={HINT_COLOR}
+                    strokeWidth={1.75 / scale}
+                    listening={false}
+                />
+                <Line
+                    points={[-cross, cross, cross, -cross]}
+                    stroke={HINT_COLOR}
+                    strokeWidth={1.75 / scale}
+                    listening={false}
+                />
+            </Group>
+        </Group>
+    );
+};
+
 const StrokeNode = ({ stroke }: { stroke: Omit<StrokeElement, "id"> }) => (
     <Line
         points={stroke.points}
@@ -174,14 +312,22 @@ type Props = {
     page: JournalPage;
     scale: number;
     active: boolean;
+    /** Posizione nel quaderno aperto; assente se si vede una pagina sola. */
+    side?: "left" | "right";
     tool: Tool;
     pen: { color: string; width: number };
     selectedId: string | null;
+    writingId: string | null;
     /** URL per foto; undefined finché l'elenco delle foto non è caricato. */
     photoUrls: Map<string, string | undefined> | undefined;
+    /** Comandi dell'elemento selezionato, mostrati accanto ad esso. */
+    options: ReactNode;
     onActivate: () => void;
     onSelect: (elementId: string | null) => void;
-    onEditText: (element: TextElement) => void;
+    onWrite: (element: TextElement) => void;
+    onWriteNew: (x: number, y: number) => void;
+    onWritten: () => void;
+    onFillSlot: (slot: SlotElement) => void;
     onChange: (
         change: (elements: JournalElement[]) => JournalElement[],
     ) => void;
@@ -191,13 +337,19 @@ export const PageView = ({
     page,
     scale,
     active,
+    side,
     tool,
     pen,
     selectedId,
+    writingId,
     photoUrls,
+    options,
     onActivate,
     onSelect,
-    onEditText,
+    onWrite,
+    onWriteNew,
+    onWritten,
+    onFillSlot,
     onChange,
 }: Props) => {
     const stage = useRef<Konva.Stage>(null);
@@ -208,6 +360,17 @@ export const PageView = ({
     const [draft, setDraft] = useState<number[] | null>(null);
     const { elements } = page.content;
     const selected = elements.find(({ id }) => id === selectedId);
+    const writing = elements.find(
+        (element): element is TextElement =>
+            element.type === "text" && element.id === writingId,
+    );
+    const [dragging, setDragging] = useState(false);
+    /** Ingombro dell'elemento selezionato, in pixel. */
+    const [frame, setFrame] = useState<{
+        center: number;
+        top: number;
+        bottom: number;
+    } | null>(null);
 
     useEffect(() => {
         const node = selectedId
@@ -215,18 +378,42 @@ export const PageView = ({
                   (candidate: Konva.Node) => candidate.id() === selectedId,
               )
             : undefined;
-        transformer.current?.nodes(node ? [node] : []);
         // Dipende dagli elementi: una foto cambia nodo quando finisce di caricarsi.
+        transformer.current?.nodes(node && !writingId ? [node] : []);
+        const box = node?.getClientRect({ skipShadow: true });
+        const next = box && {
+            center: Math.round(box.x + box.width / 2),
+            top: Math.round(box.y),
+            bottom: Math.round(box.y + box.height),
+        };
+        setFrame((current) =>
+            current?.center === next?.center &&
+            current?.top === next?.top &&
+            current?.bottom === next?.bottom
+                ? current
+                : (next ?? null),
+        );
     });
 
     const changeElement = (id: string, changes: Partial<JournalElement>) =>
         onChange((current) =>
             current.map((element) =>
                 element.id === id
-                    ? ({ ...element, ...changes } as JournalElement)
+                    ? ({
+                          ...element,
+                          // Un testo già pronto, se toccato, diventa dell'utente.
+                          ...(element.type === "text" &&
+                              element.origin === "auto" && {
+                                  origin: undefined,
+                              }),
+                          ...changes,
+                      } as JournalElement)
                     : element,
             ),
         );
+
+    const removeElement = (id: string) =>
+        onChange((current) => current.filter((element) => element.id !== id));
 
     const pointAt = (event: PointerEvent) => {
         const box = event.currentTarget.getBoundingClientRect();
@@ -293,6 +480,14 @@ export const PageView = ({
         }
     };
 
+    // Doppio clic sulla carta: si scrive in quel punto.
+    const writeHere = ({ target }: Konva.KonvaEventObject<Event>) => {
+        const point = stage.current?.getRelativePointerPosition();
+        if (target === target.getStage() && point) {
+            onWriteNew(Math.min(point.x, PAGE_WIDTH - 200), point.y - 16);
+        }
+    };
+
     return (
         <Box
             role="group"
@@ -302,7 +497,6 @@ export const PageView = ({
                 position: "relative",
                 width: PAGE_WIDTH * scale,
                 height: PAGE_HEIGHT * scale,
-                overflow: "hidden",
                 // Nella pagina non c'è nulla da scorrere: ogni gesto è per l'editor.
                 touchAction: "none",
                 userSelect: "none",
@@ -318,12 +512,51 @@ export const PageView = ({
                     onActivate();
                     if (target === target.getStage()) onSelect(null);
                     else if (target.name() === "element") onSelect(target.id());
+                    else if (!target.findAncestor("Transformer")) onSelect(null);
                 }}
+                onDblClick={writeHere}
+                onDblTap={writeHere}
+                onDragStart={() => setDragging(true)}
+                onDragEnd={() => setDragging(false)}
             >
                 <Layer>
                     {elements.map((element) => {
                         switch (element.type) {
+                            case "slot":
+                                return (
+                                    <HintNode
+                                        key={element.id}
+                                        element={element}
+                                        scale={scale}
+                                        hidden={false}
+                                        onChange={(changes) =>
+                                            changeElement(element.id, changes)
+                                        }
+                                        onUse={() => onFillSlot(element)}
+                                        onRemove={() => removeElement(element.id)}
+                                    />
+                                );
                             case "text":
+                                if (element.origin === "prompt") {
+                                    return (
+                                        <HintNode
+                                            key={element.id}
+                                            element={element}
+                                            scale={scale}
+                                            hidden={element === writing}
+                                            onChange={(changes) =>
+                                                changeElement(
+                                                    element.id,
+                                                    changes,
+                                                )
+                                            }
+                                            onUse={() => onWrite(element)}
+                                            onRemove={() =>
+                                                removeElement(element.id)
+                                            }
+                                        />
+                                    );
+                                }
                                 return (
                                     <TextNode
                                         key={element.id}
@@ -331,7 +564,8 @@ export const PageView = ({
                                         onChange={(changes) =>
                                             changeElement(element.id, changes)
                                         }
-                                        onEdit={() => onEditText(element)}
+                                        hidden={element === writing}
+                                        onEdit={() => onWrite(element)}
                                     />
                                 );
                             case "photo":
@@ -388,6 +622,70 @@ export const PageView = ({
                     />
                 </Layer>
             </Stage>
+            {writing && (
+                <InputBase
+                    key={writing.id}
+                    multiline
+                    autoFocus
+                    value={writing.origin === "prompt" ? "" : writing.text}
+                    placeholder={
+                        writing.origin === "prompt" ? writing.text : "Scrivi…"
+                    }
+                    inputProps={{ "aria-label": "Testo" }}
+                    onChange={(event) =>
+                        changeElement(writing.id, {
+                            text: event.target.value,
+                            origin: undefined,
+                        })
+                    }
+                    onBlur={onWritten}
+                    onKeyDown={(event) => {
+                        // Esc termina la scrittura, senza chiudere il diario.
+                        if (event.key === "Escape") {
+                            event.stopPropagation();
+                            (event.target as HTMLElement).blur();
+                        }
+                    }}
+                    sx={{
+                        position: "absolute",
+                        left: writing.x * scale,
+                        top: writing.y * scale,
+                        width: writing.width * scale,
+                        p: 0,
+                        color: writing.color,
+                        fontFamily: FONTS[writing.font ?? "body"],
+                        fontWeight: writing.font === "title" ? 700 : 400,
+                        fontSize: writing.fontSize * scale,
+                        lineHeight: LINE_HEIGHT,
+                        outline: "1.5px dashed #a08e6c",
+                        outlineOffset: 6,
+                        "& textarea": {
+                            outline: "none",
+                            "&::placeholder": { color: HINT_COLOR, opacity: 1 },
+                        },
+                    }}
+                />
+            )}
+            {options && frame && !dragging && (
+                <Box
+                    sx={{
+                        position: "absolute",
+                        zIndex: 3,
+                        // Sopra l'elemento, o sotto se in alto non c'è posto.
+                        top: frame.top > 70 ? frame.top - 72 : frame.bottom + 22,
+                        // I comandi possono sporgere sull'altra pagina, mai fuori dal quaderno.
+                        left:
+                            side === "left"
+                                ? `clamp(190px, ${frame.center}px, 200% - 190px)`
+                                : side === "right"
+                                  ? `clamp(190px - 100%, ${frame.center}px, 100% - 190px)`
+                                  : `clamp(min(50%, 200px), ${frame.center}px, max(50%, 100% - 200px))`,
+                        transform: "translateX(-50%)",
+                    }}
+                >
+                    {options}
+                </Box>
+            )}
             {tool !== "move" && (
                 <Box
                     data-testid="drawing-surface"

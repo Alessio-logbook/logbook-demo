@@ -2,10 +2,11 @@ import { useNotification } from "@refinedev/core";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabaseClient } from "../../../providers/supabase-client";
-import type { JournalElement, JournalPage } from "./model";
+import { type JournalElement, type JournalPage, mergeElements } from "./model";
 
 const AUTOSAVE_DELAY_MS = 800;
 const TIMEOUT_MS = 15_000;
+const MAX_MERGES = 5;
 
 /**
  * Coda dei salvataggi, condivisa anche tra aperture successive del diario: evita che
@@ -13,7 +14,7 @@ const TIMEOUT_MS = 15_000;
  */
 let queue: Promise<unknown> = Promise.resolve();
 
-const COLUMNS = "id, page_number, content";
+const COLUMNS = "id, page_number, content, updated_at";
 
 const loadPages = async (tripId: string): Promise<JournalPage[]> => {
     // Riaprendo subito dopo la chiusura, attende le ultime modifiche.
@@ -27,10 +28,24 @@ const loadPages = async (tripId: string): Promise<JournalPage[]> => {
     return data;
 };
 
+/** Alla prima apertura prepara le due pagine iniziali. */
+const openJournal = async (tripId: string) => {
+    const pages = await loadPages(tripId);
+    if (pages.length > 0) return pages;
+    try {
+        return await createPages(tripId, [1, 2]);
+    } catch (error) {
+        // Un altro dispositivo potrebbe averle appena create.
+        const existing = await loadPages(tripId);
+        if (existing.length > 0) return existing;
+        throw error;
+    }
+};
+
 export const useJournalPages = (tripId: string) =>
     useQuery({
         queryKey: ["journal", tripId],
-        queryFn: () => loadPages(tripId),
+        queryFn: () => openJournal(tripId),
         // Si rilegge a ogni apertura, mai mentre si sta modificando.
         gcTime: 0,
         staleTime: Infinity,
@@ -48,16 +63,17 @@ export const createPages = async (tripId: string, numbers: number[]) => {
     return data as JournalPage[];
 };
 
-const savePage = async ({ id, content }: JournalPage) => {
-    const { error } = await supabaseClient
-        .from("journal_pages")
-        .update({ content, updated_at: new Date().toISOString() })
-        .eq("id", id)
-        .select("id")
-        .abortSignal(AbortSignal.timeout(TIMEOUT_MS))
-        // Senza righe aggiornate (es. sessione scaduta) deve risultare un errore.
-        .single();
-    if (error) throw error;
+/** Aggiunge una pagina in fondo, o prende quella appena aggiunta da un altro partecipante. */
+export const addPageAfter = async (tripId: string, last: number) => {
+    try {
+        return await createPages(tripId, [last + 1]);
+    } catch (error) {
+        const added = (await loadPages(tripId)).filter(
+            ({ page_number }) => page_number > last,
+        );
+        if (added.length > 0) return added;
+        throw error;
+    }
 };
 
 export type SaveStatus = "saved" | "saving" | "error";
@@ -67,6 +83,8 @@ export const useJournalEditor = (initialPages: JournalPage[]) => {
     const [pages, setPages] = useState(initialPages);
     const [status, setStatus] = useState<SaveStatus>("saved");
     const latest = useRef(initialPages);
+    /** Ultima versione in comune con il database, per pagina. */
+    const synced = useRef(new Map(initialPages.map((page) => [page.id, page])));
     const dirty = useRef(new Set<string>());
     const saving = useRef(false);
     const timer = useRef<number>(undefined);
@@ -81,6 +99,58 @@ export const useJournalEditor = (initialPages: JournalPage[]) => {
         setPages(next);
     };
 
+    const savePage = useCallback(async (id: string) => {
+        const table = () => supabaseClient.from("journal_pages");
+        for (let merges = 0; merges <= MAX_MERGES; merges++) {
+            const page = latest.current.find((other) => other.id === id);
+            const base = synced.current.get(id);
+            if (!page || !base) return;
+            // Si scrive solo sulla versione che conosciamo, mai sopra a quella di altri.
+            const { data, error } = await table()
+                .update({
+                    content: page.content,
+                    updated_at: new Date().toISOString(),
+                })
+                .eq("id", id)
+                .eq("updated_at", base.updated_at)
+                .select("updated_at")
+                .abortSignal(AbortSignal.timeout(TIMEOUT_MS))
+                .maybeSingle();
+            if (error) throw error;
+            if (data) {
+                synced.current.set(id, { ...page, ...data });
+                return;
+            }
+
+            // Senza righe (es. viaggio non più accessibile) deve risultare un errore.
+            const { data: remote, error: readError } = await table()
+                .select(COLUMNS)
+                .eq("id", id)
+                .abortSignal(AbortSignal.timeout(TIMEOUT_MS))
+                .single<JournalPage>();
+            if (readError) throw readError;
+            synced.current.set(id, remote);
+            commit(
+                latest.current.map((other) =>
+                    other.id === id
+                        ? {
+                              ...other,
+                              content: {
+                                  started: true,
+                                  elements: mergeElements(
+                                      base.content.elements,
+                                      other.content.elements,
+                                      remote.content.elements,
+                                  ),
+                              },
+                          }
+                        : other,
+                ),
+            );
+        }
+        throw new Error("Pagina modificata di continuo da altri");
+    }, []);
+
     /** Salva subito le pagine modificate; restituisce false se qualcosa non è salvato. */
     const flush = useCallback((): Promise<boolean> => {
         window.clearTimeout(timer.current);
@@ -92,9 +162,8 @@ export const useJournalEditor = (initialPages: JournalPage[]) => {
                 dirty.current.clear();
                 await Promise.all(
                     ids.map(async (id) => {
-                        const page = latest.current.find((p) => p.id === id);
                         try {
-                            if (page) await savePage(page);
+                            await savePage(id);
                         } catch (error) {
                             console.error(error);
                             dirty.current.add(id);
@@ -109,7 +178,7 @@ export const useJournalEditor = (initialPages: JournalPage[]) => {
         });
         queue = run;
         return run;
-    }, []);
+    }, [savePage]);
 
     const updateElements = (
         pageId: string,
@@ -120,7 +189,10 @@ export const useJournalEditor = (initialPages: JournalPage[]) => {
                 page.id === pageId
                     ? {
                           ...page,
-                          content: { elements: change(page.content.elements) },
+                          content: {
+                              elements: change(page.content.elements),
+                              started: true,
+                          },
                       }
                     : page,
             ),
@@ -131,8 +203,10 @@ export const useJournalEditor = (initialPages: JournalPage[]) => {
         timer.current = window.setTimeout(flush, AUTOSAVE_DELAY_MS);
     };
 
-    const appendPages = (added: JournalPage[]) =>
+    const appendPages = (added: JournalPage[]) => {
+        for (const page of added) synced.current.set(page.id, page);
         commit([...latest.current, ...added]);
+    };
 
     useEffect(() => {
         const flushIfDirty = () => {

@@ -10,15 +10,9 @@ import DialogTitle from "@mui/material/DialogTitle";
 import Typography from "@mui/material/Typography";
 import { useCreate } from "@refinedev/core";
 import { useState } from "react";
-import { acceptedTypes, fileProblem, uploadFile } from "../../../lib/storage";
-import type { Photo, Trip } from "../types";
-
-const imageSize = async (url: string) => {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    return { width: image.naturalWidth, height: image.naturalHeight };
-};
+import { imageSize, uploadPhoto } from "../../../lib/photo-file";
+import { acceptedTypes, fileProblem, useSignedUrls } from "../../../lib/storage";
+import { type Photo, smallPath, type Trip } from "../types";
 
 type Props = {
     trip: Trip;
@@ -33,6 +27,7 @@ type Props = {
 
 export const PhotoPicker = ({ trip, photos, urls, onPick, onClose }: Props) => {
     const { mutateAsync: create } = useCreate<Photo>();
+    const { data: thumbs } = useSignedUrls("photos", photos.map(smallPath));
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string>();
 
@@ -66,10 +61,10 @@ export const PhotoPicker = ({ trip, photos, urls, onPick, onClose }: Props) => {
                 // Prima del caricamento: scarta i file che non sono vere immagini.
                 const size = await imageSize(localUrl);
                 let id = "";
-                await uploadFile("photos", trip, file, async (storage_path) => {
+                await uploadPhoto(trip, file, async (values) => {
                     const { data } = await create({
                         resource: "photos",
-                        values: { trip_id: trip.id, storage_path },
+                        values,
                         successNotification: false,
                         errorNotification: false,
                     });
@@ -132,6 +127,7 @@ export const PhotoPicker = ({ trip, photos, urls, onPick, onClose }: Props) => {
                 >
                     {photos.map((photo, index) => {
                         const url = urls?.get(photo.id);
+                        const thumb = thumbs?.[smallPath(photo)];
                         return (
                             <ButtonBase
                                 key={photo.id}
@@ -145,10 +141,10 @@ export const PhotoPicker = ({ trip, photos, urls, onPick, onClose }: Props) => {
                                     bgcolor: "action.hover",
                                 }}
                             >
-                                {url && (
+                                {thumb && (
                                     <Box
                                         component="img"
-                                        src={url}
+                                        src={thumb}
                                         alt=""
                                         loading="lazy"
                                         sx={{

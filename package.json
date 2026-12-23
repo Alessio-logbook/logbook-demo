@@ -6,6 +6,8 @@
   "dependencies": {
     "@emotion/react": "^11.8.2",
     "@emotion/styled": "^11.8.1",
+    "@fontsource-variable/sofia-sans": "^5.3.1",
+    "@fontsource-variable/sofia-sans-extra-condensed": "^5.3.1",
     "@mui/icons-material": "^6.1.6",
     "@mui/lab": "^6.0.0-beta.14",
     "@mui/material": "^6.1.7",
@@ -22,13 +24,15 @@
     "react-dom": "^19.1.0",
     "react-hook-form": "^7.57.0",
     "react-konva": "^19.3.2",
-    "react-router": "^7.0.2"
+    "react-router": "^7.0.2",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",
     "@types/node": "^20",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@types/three": "^0.188.0",
     "@typescript-eslint/eslint-plugin": "^5.57.1",
     "@typescript-eslint/parser": "^5.57.1",
     "@vitejs/plugin-react": "^4.4.1",

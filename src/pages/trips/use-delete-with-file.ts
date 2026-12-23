@@ -1,4 +1,4 @@
-import { useDelete, useNotification } from "@refinedev/core";
+import { useDelete, useInvalidate, useNotification } from "@refinedev/core";
 import { type Bucket, removeFile } from "../../lib/storage";
 
 /**
@@ -8,9 +8,14 @@ import { type Bucket, removeFile } from "../../lib/storage";
 export const useDeleteWithFile = (bucket: Bucket) => {
     const { mutate, mutation } = useDelete();
     const { open } = useNotification();
+    const invalidate = useInvalidate();
 
     const remove = (
-        row: { id: string; storage_path: string },
+        row: {
+            id: string;
+            storage_path: string | null;
+            thumb_path?: string | null;
+        },
         onSuccess: () => void,
     ) =>
         mutate(
@@ -19,7 +24,16 @@ export const useDeleteWithFile = (bucket: Bucket) => {
             {
                 onSuccess: () => {
                     onSuccess();
-                    removeFile(bucket, row.storage_path).catch((error) => {
+                    // La foto eliminata poteva essere la copertina del viaggio.
+                    if (bucket === "photos") {
+                        invalidate({ resource: "trips", invalidates: ["all"] });
+                    }
+                    if (!row.storage_path) return;
+                    removeFile(
+                        bucket,
+                        row.storage_path,
+                        ...(row.thumb_path ? [row.thumb_path] : []),
+                    ).catch((error) => {
                         console.error(error);
                         open?.({
                             type: "error",

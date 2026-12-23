@@ -1,6 +1,19 @@
+import { HEADING_FONT } from "../../../theme";
+
 /** Dimensioni logiche di una pagina: le coordinate salvate non dipendono dallo schermo. */
 export const PAGE_WIDTH = 720;
 export const PAGE_HEIGHT = 600;
+export const TWO_PAGES_MIN_WIDTH = 540;
+export const DESK = "#5b4636";
+
+/** Telefono in orizzontale: i comandi stanno tutti in una barra in alto. */
+export const COMPACT = "(max-height: 480px) and (min-width: 540px)";
+
+/** Spazio occupato dai comandi sopra e sotto al quaderno. */
+export const editorInsets = (width: number, compact: boolean) =>
+    compact
+        ? { top: 48, bottom: 8 }
+        : { top: 56, bottom: width < 600 ? 124 : 84 };
 
 export const COLORS = [
     { name: "Inchiostro", value: "#2b2a33" },
@@ -11,7 +24,7 @@ export const COLORS = [
     { name: "Viola", value: "#6b3fa0" },
 ];
 
-export const FONT_FAMILY = "Georgia, serif";
+export const FONTS = { body: "Georgia, serif", title: HEADING_FONT };
 export const clampFontSize = (size: number) =>
     Math.round(Math.min(120, Math.max(12, size)));
 
@@ -24,6 +37,23 @@ export type TextElement = {
     text: string;
     color: string;
     fontSize: number;
+    /** Assente per il carattere normale. */
+    font?: "title";
+    /**
+     * Testo suggerito e non ancora toccato: "prompt" è uno spunto da completare,
+     * "auto" un testo già pronto, come il nome del viaggio.
+     */
+    origin?: "prompt" | "auto";
+};
+
+/** Cornice vuota, da riempire con una foto. */
+export type SlotElement = {
+    id: string;
+    type: "slot";
+    x: number;
+    y: number;
+    width: number;
+    height: number;
 };
 
 export type PhotoElement = {
@@ -46,12 +76,50 @@ export type StrokeElement = {
     width: number;
 };
 
-export type JournalElement = TextElement | PhotoElement | StrokeElement;
+export type JournalElement =
+    | TextElement
+    | PhotoElement
+    | StrokeElement
+    | SlotElement;
 
 export type JournalPage = {
     id: string;
     page_number: number;
-    content: { elements: JournalElement[] };
+    /** Versione letta dal database: serve ad accorgersi delle modifiche altrui. */
+    updated_at: string;
+    content: {
+        elements: JournalElement[];
+        /** Pagina già modificata: non riceve più i suggerimenti iniziali. */
+        started?: boolean;
+    };
+};
+
+/**
+ * Unisce le mie modifiche a quelle salvate nel frattempo da altri, elemento per elemento.
+ * Se abbiamo cambiato lo stesso elemento vale la mia versione. Un elemento è cambiato
+ * quando non è più lo stesso oggetto di `base`, l'ultima versione in comune.
+ */
+export const mergeElements = (
+    base: JournalElement[],
+    mine: JournalElement[],
+    theirs: JournalElement[],
+): JournalElement[] => {
+    const byId = (elements: JournalElement[]) =>
+        new Map(elements.map((element) => [element.id, element]));
+    const [inBase, inMine, inTheirs] = [base, mine, theirs].map(byId);
+    const changed = (element: JournalElement) =>
+        inBase.get(element.id) !== element;
+    return [
+        ...theirs.flatMap((element) => {
+            const own = inMine.get(element.id);
+            if (own) return [changed(own) ? own : element];
+            // Se era in comune e io non l'ho più, l'ho tolto.
+            return inBase.has(element.id) ? [] : [element];
+        }),
+        ...mine.filter(
+            (element) => !inTheirs.has(element.id) && changed(element),
+        ),
+    ];
 };
 
 export type Tool = "move" | "draw" | "erase";

@@ -9,15 +9,17 @@ import type { ReactNode } from "react";
 type Props = {
     title: string;
     children: ReactNode;
+    confirmLabel?: string;
     busy: boolean;
     onConfirm: () => void;
     onClose: () => void;
 };
 
-/** Conferma di eliminazione. */
+/** Conferma di un'azione che non si può annullare. */
 export const ConfirmDialog = ({
     title,
     children,
+    confirmLabel = "Elimina",
     busy,
     onConfirm,
     onClose,
@@ -34,7 +36,7 @@ export const ConfirmDialog = ({
                 Annulla
             </Button>
             <Button color="error" onClick={onConfirm} disabled={busy}>
-                Elimina
+                {confirmLabel}
             </Button>
         </DialogActions>
     </Dialog>

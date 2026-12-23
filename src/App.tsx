@@ -1,5 +1,6 @@
 import CssBaseline from "@mui/material/CssBaseline";
 import GlobalStyles from "@mui/material/GlobalStyles";
+import { ThemeProvider } from "@mui/material/styles";
 import Typography from "@mui/material/Typography";
 import { Authenticated, Refine } from "@refinedev/core";
 import {
@@ -10,7 +11,7 @@ import {
 import routerProvider from "@refinedev/react-router";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router";
 import { Layout } from "./components/layout";
-import { ColorModeContextProvider } from "./contexts/color-mode";
+import { InviteNotice, InvitePage } from "./pages/invite";
 import { TripList } from "./pages/trips/list";
 import { TripShow } from "./pages/trips/show";
 import authProvider from "./providers/auth";
@@ -18,9 +19,12 @@ import { dataProvider } from "./providers/data";
 import { i18nProvider } from "./providers/i18n";
 import { useNotificationProvider } from "./providers/notification";
 import { queryClient } from "./providers/query-client";
+import { createAppTheme } from "./theme";
+
+const theme = createAppTheme();
 
 const authTitle = (
-    <Typography variant="h4" component="span" sx={{ fontWeight: 700 }}>
+    <Typography variant="h4" component="span" sx={{ fontWeight: 850, fontSize: "3rem" }}>
         logbook
     </Typography>
 );
@@ -28,7 +32,7 @@ const authTitle = (
 function App() {
     return (
         <BrowserRouter>
-            <ColorModeContextProvider>
+            <ThemeProvider theme={theme}>
                 <CssBaseline />
                 <GlobalStyles
                     styles={{ html: { WebkitFontSmoothing: "auto" } }}
@@ -53,6 +57,7 @@ function App() {
                         }}
                     >
                         <Routes>
+                            <Route path="/invito" element={<InvitePage />} />
                             <Route
                                 element={
                                     <Authenticated
@@ -78,7 +83,12 @@ function App() {
                                 element={
                                     <Authenticated
                                         key="public"
-                                        fallback={<Outlet />}
+                                        fallback={
+                                            <>
+                                                <InviteNotice />
+                                                <Outlet />
+                                            </>
+                                        }
                                     >
                                         <Navigate to="/trips" replace />
                                     </Authenticated>
@@ -108,7 +118,7 @@ function App() {
                         </Routes>
                     </Refine>
                 </RefineSnackbarProvider>
-            </ColorModeContextProvider>
+            </ThemeProvider>
         </BrowserRouter>
     );
 }

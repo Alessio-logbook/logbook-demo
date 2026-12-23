@@ -7,10 +7,15 @@ import MenuItem from "@mui/material/MenuItem";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import { useCreate, useUpdate } from "@refinedev/core";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { ColorField, CoverPhotoField } from "./cover-fields";
 import type { Trip } from "./types";
 
-type TripFormValues = Omit<Trip, "id" | "owner_id">;
+type TripFormValues = Pick<
+    Trip,
+    "name" | "destination" | "start_date" | "end_date" | "currency"
+>;
 
 const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "JPY"];
 
@@ -25,6 +30,9 @@ export const TripFormDialog = ({ trip, onClose }: Props) => {
     const { mutate: create, mutation: creation } = useCreate<Trip>();
     const { mutate: update, mutation: updating } = useUpdate<Trip>();
     const saving = creation.isPending || updating.isPending;
+
+    const [color, setColor] = useState(trip?.color ?? "terracotta");
+    const [coverId, setCoverId] = useState(trip?.cover_photo_id ?? null);
 
     const {
         register,
@@ -46,6 +54,8 @@ export const TripFormDialog = ({ trip, onClose }: Props) => {
             ...form,
             name: form.name.trim(),
             destination: form.destination.trim(),
+            color,
+            cover_photo_id: coverId,
         };
         if (trip) {
             update(
@@ -132,6 +142,14 @@ export const TripFormDialog = ({ trip, onClose }: Props) => {
                                 </MenuItem>
                             ))}
                         </TextField>
+                        <ColorField value={color} onChange={setColor} />
+                        {trip && (
+                            <CoverPhotoField
+                                tripId={trip.id}
+                                value={coverId}
+                                onChange={setCoverId}
+                            />
+                        )}
                     </Stack>
                 </DialogContent>
                 <DialogActions>

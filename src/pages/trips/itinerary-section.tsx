@@ -1,33 +1,29 @@
 import Add from "@mui/icons-material/Add";
-import ArrowDownward from "@mui/icons-material/ArrowDownward";
-import ArrowUpward from "@mui/icons-material/ArrowUpward";
-import DeleteOutline from "@mui/icons-material/DeleteOutline";
-import EditOutlined from "@mui/icons-material/EditOutlined";
-import PlaceOutlined from "@mui/icons-material/PlaceOutlined";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Card from "@mui/material/Card";
-import IconButton from "@mui/material/IconButton";
 import Stack from "@mui/material/Stack";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
-import Typography from "@mui/material/Typography";
 import { useDelete, useInvalidate, useList, useUpdate } from "@refinedev/core";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { ConfirmDialog } from "../../components/confirm-dialog";
 import { ListStatus } from "../../components/list-status";
+import { ActivityRow } from "./activity-row";
+import { DayLabel, DayLeaf } from "./day-leaf";
 import { ItineraryFormDialog } from "./itinerary-form-dialog";
 import {
+    type Booking,
     formatDay,
     type ItineraryItem,
     todayIso,
     type Trip,
     tripDays,
 } from "./types";
+import { holderNames, isMine, useTripPeople } from "./use-trip-people";
 
 type Order = "time" | "manual";
 
@@ -58,6 +54,17 @@ export const ItinerarySection = ({ trip }: { trip: Trip }) => {
         sorters: [
             { field: "sort_order", order: "asc" },
             { field: "created_at", order: "asc" },
+        ],
+        errorNotification: false,
+    });
+    const { me, people } = useTripPeople(trip.id);
+    const { result: bookings, query: bookingsQuery } = useList<Booking>({
+        resource: "bookings",
+        pagination: { mode: "off" },
+        filters: [{ field: "trip_id", operator: "eq", value: trip.id }],
+        sorters: [
+            { field: "date", order: "asc" },
+            { field: "time", order: "asc" },
         ],
         errorNotification: false,
     });
@@ -140,191 +147,180 @@ export const ItinerarySection = ({ trip }: { trip: Trip }) => {
         }
     };
 
+    // Alloggi della notte: la partenza è il giorno del check-out.
+    const stays = bookings.data.filter(
+        (booking) =>
+            booking.type === "accommodation" &&
+            isMine(booking, me) &&
+            booking.date &&
+            booking.date <= day &&
+            (booking.end_date ? day < booking.end_date : day === booking.date),
+    );
+
     return (
-        <Stack spacing={2}>
+        <Stack spacing={{ xs: 2, lg: 4 }}>
             <Tabs
                 value={day}
                 onChange={(_, value) => selectDay(value)}
                 variant="scrollable"
                 scrollButtons="auto"
-                allowScrollButtonsMobile
                 aria-label="Giorni del viaggio"
+                // Il giorno scelto è già tutto colorato.
+                slotProps={{ indicator: { sx: { display: "none" } } }}
+                sx={{ borderBottom: 2, borderColor: "cloth.main" }}
             >
                 {days.map((value) => (
                     <Tab
                         key={value}
                         value={value}
-                        label={formatDay(value)}
+                        label={<DayLabel day={value} />}
                         id={`day-${value}`}
+                        aria-label={formatDay(value)}
                         aria-controls="giorno"
-                        sx={{ textTransform: "none" }}
+                        sx={{
+                            minWidth: 56,
+                            px: 1,
+                            py: 0.75,
+                            borderRadius: "6px 6px 0 0",
+                            color: "text.primary",
+                            "&.Mui-selected": {
+                                bgcolor: "cloth.main",
+                                color: "cloth.contrastText",
+                            },
+                        }}
                     />
                 ))}
             </Tabs>
 
-            <Stack
+            <Box
                 role="tabpanel"
                 id="giorno"
                 aria-labelledby={`day-${day}`}
-                spacing={2}
+                sx={{
+                    display: "grid",
+                    gridTemplateColumns: {
+                        xs: "minmax(0, 1fr)",
+                        lg: "210px minmax(0, 1fr)",
+                    },
+                    columnGap: 5,
+                    rowGap: 3,
+                    alignItems: "start",
+                }}
             >
-                {!inTrip(day) && (
-                    <Alert severity="warning">
-                        Questo giorno non rientra più nelle date del viaggio.
-                        Modifica le attività per spostarle in un altro giorno.
-                    </Alert>
-                )}
-
                 <Stack
-                    direction="row"
-                    useFlexGap
-                    spacing={2}
-                    sx={{
-                        flexWrap: "wrap",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                    }}
+                    spacing={2.5}
+                    sx={{ position: { lg: "sticky" }, top: { lg: 24 } }}
                 >
-                    <Button
-                        variant="contained"
-                        startIcon={<Add />}
-                        disabled={!query.isSuccess || !inTrip(day)}
-                        onClick={() => setEditing("new")}
+                    <DayLeaf trip={trip} day={day} stays={stays} />
+                    <Stack
+                        direction={{ xs: "row", lg: "column" }}
+                        useFlexGap
+                        spacing={1}
+                        sx={{ flexWrap: "wrap" }}
                     >
-                        Aggiungi attività
-                    </Button>
-                    <ToggleButtonGroup
-                        exclusive
-                        size="small"
-                        value={order}
-                        onChange={(_, value: Order | null) => {
-                            if (!value) return;
-                            setOrder(value);
-                            localStorage.setItem(orderKey, value);
-                        }}
-                        aria-label="Ordinamento delle attività"
-                    >
-                        <ToggleButton value="time">Per orario</ToggleButton>
-                        <ToggleButton value="manual">Manuale</ToggleButton>
-                    </ToggleButtonGroup>
+                        <Button
+                            variant="contained"
+                            startIcon={<Add />}
+                            disabled={!query.isSuccess || !inTrip(day)}
+                            onClick={() => setEditing("new")}
+                            sx={{ flexGrow: 1 }}
+                        >
+                            Aggiungi attività
+                        </Button>
+                        <ToggleButtonGroup
+                            exclusive
+                            size="small"
+                            value={order}
+                            onChange={(_, value: Order | null) => {
+                                if (!value) return;
+                                setOrder(value);
+                                localStorage.setItem(orderKey, value);
+                            }}
+                            aria-label="Ordinamento delle attività"
+                            sx={{ flexGrow: 1, "& > *": { flex: 1 } }}
+                        >
+                            <ToggleButton
+                                value="time"
+                                sx={{ whiteSpace: "nowrap" }}
+                            >
+                                Per orario
+                            </ToggleButton>
+                            <ToggleButton value="manual">Manuale</ToggleButton>
+                        </ToggleButtonGroup>
+                    </Stack>
                 </Stack>
 
-                <ListStatus
-                    query={query}
-                    count={dayItems.length}
-                    empty="Nessuna attività per questo giorno."
-                    error="Non è stato possibile caricare l'itinerario."
-                />
-
-                {dayItems.map((item, index) => (
-                    <Card key={item.id} variant="outlined" sx={{ p: 2 }}>
-                        <Stack
-                            direction={{ xs: "column", sm: "row" }}
-                            spacing={{ xs: 1, sm: 2 }}
+                <Stack spacing={2} sx={{ minWidth: 0 }}>
+                    {!inTrip(day) && (
+                        <Alert severity="warning">
+                            Questo giorno non rientra più nelle date del
+                            viaggio. Modifica le attività per spostarle in un
+                            altro giorno.
+                        </Alert>
+                    )}
+                    <ListStatus
+                        query={query}
+                        count={dayItems.length}
+                        empty="Nessuna attività per questo giorno."
+                        error="Non è stato possibile caricare l'itinerario."
+                    />
+                    {bookingsQuery.isError && (
+                        <Alert severity="error">
+                            Non è stato possibile caricare i documenti
+                            collegati.
+                        </Alert>
+                    )}
+                    {dayItems.length > 0 && (
+                        <Box
+                            component="ol"
+                            sx={{ listStyle: "none", m: 0, p: 0 }}
                         >
-                            {item.time && (
-                                <Typography
-                                    color="primary"
-                                    sx={{
-                                        fontWeight: 700,
-                                        lineHeight: 1.6,
-                                        fontSize: "1.25rem",
-                                    }}
-                                >
-                                    {item.time.slice(0, 5)}
-                                </Typography>
-                            )}
-                            <Box
-                                sx={{
-                                    flexGrow: 1,
-                                    minWidth: 0,
-                                    overflowWrap: "anywhere",
-                                }}
-                            >
-                                <Typography variant="h6" component="h2">
-                                    {item.title}
-                                </Typography>
-                                {item.location && (
-                                    <Stack
-                                        direction="row"
-                                        spacing={0.5}
-                                        sx={{ color: "text.secondary" }}
-                                    >
-                                        <PlaceOutlined fontSize="small" />
-                                        <Typography
-                                            variant="body2"
-                                            sx={{ minWidth: 0 }}
-                                        >
-                                            {item.location}
-                                        </Typography>
-                                    </Stack>
-                                )}
-                                {item.notes && (
-                                    <Typography
-                                        sx={{ mt: 1, whiteSpace: "pre-wrap" }}
-                                    >
-                                        {item.notes}
-                                    </Typography>
-                                )}
-                            </Box>
-                            <Stack
-                                direction="row"
-                                sx={{
-                                    flexShrink: 0,
-                                    alignSelf: {
-                                        xs: "flex-end",
-                                        sm: "flex-start",
-                                    },
-                                }}
-                            >
-                                {order === "manual" && dayItems.length > 1 && (
-                                    <>
-                                        <IconButton
-                                            aria-label={`Sposta su «${item.title}»`}
-                                            disabled={index === 0}
-                                            onClick={() =>
-                                                move(index, index - 1)
-                                            }
-                                        >
-                                            <ArrowUpward />
-                                        </IconButton>
-                                        <IconButton
-                                            aria-label={`Sposta giù «${item.title}»`}
-                                            disabled={
-                                                index === dayItems.length - 1
-                                            }
-                                            onClick={() =>
-                                                move(index, index + 1)
-                                            }
-                                        >
-                                            <ArrowDownward />
-                                        </IconButton>
-                                    </>
-                                )}
-                                <IconButton
-                                    aria-label={`Modifica «${item.title}»`}
-                                    onClick={() => setEditing(item)}
-                                >
-                                    <EditOutlined />
-                                </IconButton>
-                                <IconButton
-                                    color="error"
-                                    aria-label={`Elimina «${item.title}»`}
-                                    onClick={() => setDeleting(item)}
-                                >
-                                    <DeleteOutline />
-                                </IconButton>
-                            </Stack>
-                        </Stack>
-                    </Card>
-                ))}
-            </Stack>
+                            {dayItems.map((item, index) => (
+                                <ActivityRow
+                                    key={item.id}
+                                    item={item}
+                                    bookings={bookings.data}
+                                    me={me}
+                                    onMove={
+                                        order === "manual" &&
+                                        dayItems.length > 1
+                                            ? {
+                                                  up:
+                                                      index > 0
+                                                          ? () =>
+                                                                move(
+                                                                    index,
+                                                                    index - 1,
+                                                                )
+                                                          : undefined,
+                                                  down:
+                                                      index <
+                                                      dayItems.length - 1
+                                                          ? () =>
+                                                                move(
+                                                                    index,
+                                                                    index + 1,
+                                                                )
+                                                          : undefined,
+                                              }
+                                            : undefined
+                                    }
+                                    onEdit={() => setEditing(item)}
+                                    onDelete={() => setDeleting(item)}
+                                />
+                            ))}
+                        </Box>
+                    )}
+                </Stack>
+            </Box>
 
             {editing && (
                 <ItineraryFormDialog
                     trip={trip}
                     day={day}
                     item={editing === "new" ? undefined : editing}
+                    bookings={bookingsQuery.isSuccess ? bookings.data : undefined}
+                    holders={(booking) => holderNames(booking, people, me)}
                     nextSortOrder={nextSortOrder}
                     onSaved={(savedDay) => {
                         setEditing(null);

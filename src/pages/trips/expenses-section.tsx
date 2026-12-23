@@ -9,11 +9,11 @@ import Chip from "@mui/material/Chip";
 import IconButton from "@mui/material/IconButton";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import { useDelete, useList } from "@refinedev/core";
+import { useDelete } from "@refinedev/core";
 import { useState } from "react";
 import { ConfirmDialog } from "../../components/confirm-dialog";
 import { ListStatus } from "../../components/list-status";
-import { formatMoney, settle } from "../../lib/money";
+import { formatMoney } from "../../lib/money";
 import { ExpenseFormDialog } from "./expense-form-dialog";
 import { PersonDialog } from "./person-dialog";
 import {
@@ -22,6 +22,7 @@ import {
     formatDate,
     type Trip,
 } from "./types";
+import { useExpenses } from "./use-expenses";
 
 const Row = ({ label, value }: { label: string; value: string }) => (
     <Stack
@@ -42,65 +43,19 @@ export const ExpensesSection = ({ trip }: { trip: Trip }) => {
     const [editing, setEditing] = useState<Expense | "new" | null>(null);
     const [deleting, setDeleting] = useState<Expense | null>(null);
 
-    const filters = [
-        { field: "trip_id", operator: "eq" as const, value: trip.id },
-    ];
-    const { result: peopleResult, query: peopleQuery } =
-        useList<ExpensePerson>({
-            resource: "expense_people",
-            pagination: { mode: "off" },
-            filters,
-            // Ordine stabile: decide a chi va il resto delle parti uguali.
-            sorters: [
-                { field: "created_at", order: "asc" },
-                { field: "id", order: "asc" },
-            ],
-            errorNotification: false,
-        });
-    // Le quote arrivano insieme alla spesa, così i saldi sono sempre coerenti.
-    const { result: expensesResult, query: expensesQuery } = useList<Expense>({
-        resource: "expenses",
-        pagination: { mode: "off" },
-        filters,
-        sorters: [
-            { field: "date", order: "desc" },
-            { field: "created_at", order: "desc" },
-        ],
-        meta: { select: "*, expense_shares(person_id, amount_cents)" },
-        errorNotification: false,
-    });
     const { mutate: remove, mutation: removal } = useDelete();
 
-    const people = peopleResult.data;
-    const expenses = expensesResult.data;
+    const {
+        people,
+        expenses,
+        nameOf,
+        used,
+        balances,
+        transfers,
+        total,
+        status,
+    } = useExpenses(trip);
     const money = (cents: number) => formatMoney(cents, trip.currency);
-    const nameOf = (id: string) =>
-        people.find((person) => person.id === id)?.name ?? "?";
-
-    const used = new Set<string>();
-    const balances = new Map(people.map((person) => [person.id, 0]));
-    const addTo = (id: string, cents: number) => {
-        used.add(id);
-        balances.set(id, (balances.get(id) ?? 0) + cents);
-    };
-    for (const expense of expenses) {
-        addTo(expense.paid_by, expense.amount_cents);
-        for (const share of expense.expense_shares) {
-            addTo(share.person_id, -share.amount_cents);
-        }
-    }
-    const transfers = settle(balances);
-    const total = expenses.reduce((sum, { amount_cents }) => sum + amount_cents, 0);
-
-    const status = {
-        isLoading: peopleQuery.isLoading || expensesQuery.isLoading,
-        isError: peopleQuery.isError || expensesQuery.isError,
-        isSuccess: peopleQuery.isSuccess && expensesQuery.isSuccess,
-        refetch: () => {
-            peopleQuery.refetch();
-            expensesQuery.refetch();
-        },
-    };
 
     if (!status.isSuccess) {
         return (

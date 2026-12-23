@@ -78,12 +78,13 @@ export const ExpenseFormDialog = ({
             share.amount_cents,
         ]),
     );
-    const [included, setIncluded] = useState(
-        () =>
-            new Set(
-                expense ? saved.keys() : people.map((person) => person.id),
-            ),
-    );
+    /**
+     * Solo le scelte fatte a mano: una persona aggiunta mentre il modulo è aperto deve
+     * risultare inclusa in una spesa nuova, ed esclusa da una già salvata.
+     */
+    const [choices, setChoices] = useState<Record<string, boolean>>({});
+    const isIncluded = (id: string) =>
+        choices[id] ?? (expense ? saved.has(id) : true);
     // Il tipo di divisione non è salvato: si ricava confrontando le quote.
     const [mode, setMode] = useState<"equal" | "custom">(() =>
         !expense ||
@@ -120,7 +121,7 @@ export const ExpenseFormDialog = ({
     const amount = parseMoney(watch("amount"), currency);
     const equal = equalShares(
         amount ?? 0,
-        people.filter((person) => included.has(person.id)),
+        people.filter((person) => isIncluded(person.id)),
         unit,
     );
     const customCents = (id: string) =>
@@ -338,18 +339,12 @@ export const ExpenseFormDialog = ({
                                             control={
                                                 <Checkbox
                                                     checked={!!share}
-                                                    onChange={() => {
-                                                        const next = new Set(
-                                                            included,
-                                                        );
-                                                        if (
-                                                            !next.delete(
-                                                                person.id,
-                                                            )
-                                                        )
-                                                            next.add(person.id);
-                                                        setIncluded(next);
-                                                    }}
+                                                    onChange={(_, checked) =>
+                                                        setChoices({
+                                                            ...choices,
+                                                            [person.id]: checked,
+                                                        })
+                                                    }
                                                 />
                                             }
                                         />

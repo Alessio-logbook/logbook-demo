@@ -1,38 +1,40 @@
 import Add from "@mui/icons-material/Add";
-import DeleteOutline from "@mui/icons-material/DeleteOutline";
-import Download from "@mui/icons-material/Download";
-import OpenInNew from "@mui/icons-material/OpenInNew";
 import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Card from "@mui/material/Card";
-import CardActions from "@mui/material/CardActions";
-import CardContent from "@mui/material/CardContent";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useList } from "@refinedev/core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import { ConfirmDialog } from "../../components/confirm-dialog";
 import { ListStatus } from "../../components/list-status";
 import { useSignedUrls } from "../../lib/storage";
+import { HotelCard, TicketCard } from "./booking-card";
 import { BookingFormDialog } from "./booking-form-dialog";
-import { type Booking, type BookingType, formatDate, type Trip } from "./types";
+import {
+    type Booking,
+    type BookingType,
+    type Trip,
+} from "./types";
 import { useDeleteWithFile } from "./use-delete-with-file";
+import { holderNames, isMine, useTripPeople } from "./use-trip-people";
 
-const TEXTS: Record<BookingType, { add: string; empty: string }> = {
+const TEXTS: Record<BookingType, { title: string; add: string; edit: string; empty: string; emptyMine: string }> = {
     ticket: {
+        title: "Biglietti",
         add: "Aggiungi biglietto",
+        edit: "Modifica biglietto",
         empty: "Nessun biglietto caricato.",
+        emptyMine: "Nessun biglietto a tuo nome.",
     },
     accommodation: {
+        title: "Pernottamenti",
         add: "Aggiungi pernottamento",
+        edit: "Modifica pernottamento",
         empty: "Nessun pernottamento caricato.",
+        emptyMine: "Nessun pernottamento a tuo nome.",
     },
-};
-
-const downloadUrl = (url: string, booking: Booking) => {
-    const extension = booking.storage_path.split(".").pop();
-    const name = encodeURIComponent(`${booking.title}.${extension}`);
-    return `${url}&download=${name}`;
 };
 
 export const BookingsSection = ({
@@ -42,7 +44,9 @@ export const BookingsSection = ({
     trip: Trip;
     type: BookingType;
 }) => {
-    const [adding, setAdding] = useState(false);
+    const { me, people } = useTripPeople(trip.id);
+    const [showAll, setShowAll] = useState(false);
+    const [form, setForm] = useState<Booking | "new" | null>(null);
     const [deleting, setDeleting] = useState<Booking | null>(null);
     const { result, query } = useList<Booking>({
         resource: "bookings",
@@ -53,32 +57,71 @@ export const BookingsSection = ({
         ],
         sorters: [
             { field: "date", order: "asc" },
+            { field: "time", order: "asc" },
             { field: "created_at", order: "asc" },
         ],
         errorNotification: false,
     });
-    const bookings = result.data;
+    const mine = result.data.filter((booking) => isMine(booking, me));
+    const others = result.data.filter((booking) => !isMine(booking, me));
+    // I propri restano sempre in cima.
+    const bookings = showAll ? [...mine, ...others] : mine;
+    /** Per chi vale il documento; niente se è solo di chi guarda. */
+    const holders = (booking: Booking) =>
+        booking.user_ids.length === 1 && booking.user_ids[0] === me?.id
+            ? undefined
+            : holderNames(booking, people, me);
+
+    // Arrivando da un'attività si va direttamente alla scheda del documento.
+    const [searchParams] = useSearchParams();
+    const requested = searchParams.get("documento");
+    const requestedShown = bookings.some(({ id }) => id === requested);
+    useEffect(() => {
+        if (requestedShown) {
+            document
+                .getElementById(`documento-${requested}`)
+                ?.scrollIntoView({ block: "center" });
+        }
+    }, [requested, requestedShown]);
     const { data: urls, isError: urlsFailed } = useSignedUrls(
         "bookings",
-        bookings.map((booking) => booking.storage_path),
+        bookings.flatMap(({ storage_path }) => storage_path ?? []),
     );
     const { remove, isPending } = useDeleteWithFile("bookings");
 
     return (
-        <Stack spacing={2}>
-            <Button
-                variant="contained"
-                startIcon={<Add />}
-                onClick={() => setAdding(true)}
-                sx={{ alignSelf: "flex-start" }}
+        <Stack component="section" spacing={2} aria-label={TEXTS[type].title}>
+            <Stack
+                direction="row"
+                useFlexGap
+                spacing={1}
+                sx={{
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                }}
             >
-                {TEXTS[type].add}
-            </Button>
+                <Typography variant="h5" component="h2">
+                    {TEXTS[type].title}
+                </Typography>
+                <Button
+                    variant="contained"
+                    startIcon={<Add />}
+                    aria-label={TEXTS[type].add}
+                    onClick={() => setForm("new")}
+                >
+                    Aggiungi
+                </Button>
+            </Stack>
 
             <ListStatus
                 query={query}
                 count={bookings.length}
-                empty={TEXTS[type].empty}
+                empty={
+                    others.length > 0
+                        ? TEXTS[type].emptyMine
+                        : TEXTS[type].empty
+                }
                 error="Non è stato possibile caricare i documenti."
             />
             {urlsFailed && (
@@ -88,68 +131,58 @@ export const BookingsSection = ({
             )}
 
             {bookings.map((booking) => {
-                const url = urls?.[booking.storage_path];
+                const BookingCard = type === "ticket" ? TicketCard : HotelCard;
                 return (
-                    <Card key={booking.id} variant="outlined">
-                        <CardContent sx={{ pb: 0, overflowWrap: "anywhere" }}>
-                            <Typography variant="h6" component="h2">
-                                {booking.title}
-                            </Typography>
-                            {booking.date && (
-                                <Typography
-                                    variant="body2"
-                                    color="text.secondary"
-                                >
-                                    {formatDate(booking.date)}
-                                </Typography>
-                            )}
-                            {booking.notes && (
-                                <Typography
-                                    sx={{ mt: 1, whiteSpace: "pre-wrap" }}
-                                >
-                                    {booking.notes}
-                                </Typography>
-                            )}
-                        </CardContent>
-                        <CardActions sx={{ flexWrap: "wrap" }}>
-                            <Button
-                                startIcon={<OpenInNew />}
-                                {...(url
-                                    ? {
-                                          href: url,
-                                          target: "_blank",
-                                          rel: "noopener noreferrer",
-                                      }
-                                    : { disabled: true })}
-                            >
-                                Apri
-                            </Button>
-                            <Button
-                                startIcon={<Download />}
-                                {...(url
-                                    ? { href: downloadUrl(url, booking) }
-                                    : { disabled: true })}
-                            >
-                                Scarica
-                            </Button>
-                            <Button
-                                color="error"
-                                startIcon={<DeleteOutline />}
-                                onClick={() => setDeleting(booking)}
-                            >
-                                Elimina
-                            </Button>
-                        </CardActions>
-                    </Card>
+                    <Box
+                        key={booking.id}
+                        id={`documento-${booking.id}`}
+                        sx={
+                            booking.id === requested
+                                ? {
+                                      outline: "2px solid",
+                                      outlineColor: "primary.main",
+                                      outlineOffset: 4,
+                                      borderRadius: 1,
+                                  }
+                                : undefined
+                        }
+                    >
+                        <BookingCard
+                            booking={booking}
+                            holders={holders(booking)}
+                            url={
+                                booking.storage_path
+                                    ? urls?.[booking.storage_path]
+                                    : undefined
+                            }
+                            onEdit={() => setForm(booking)}
+                            onDelete={() => setDeleting(booking)}
+                        />
+                    </Box>
                 );
             })}
 
-            {adding && (
+            {others.length > 0 && (
+                <Button
+                    onClick={() => setShowAll(!showAll)}
+                    sx={{ alignSelf: "flex-start" }}
+                >
+                    {showAll ? "Vedi solo i miei" : `Vedi tutti (${result.data.length})`}
+                </Button>
+            )}
+
+            {form && (
                 <BookingFormDialog
                     trip={trip}
                     type={type}
-                    title={TEXTS[type].add}
-                    onClose={() => setAdding(false)}
+                    title={TEXTS[type][form === "new" ? "add" : "edit"]}
+                    booking={form === "new" ? undefined : form}
+                    onClose={() => setForm(null)}
+                    onSaved={(userIds) => {
+                        setForm(null);
+                        // Un documento intestato a un altro deve vedersi subito.
+                        if (!isMine({ user_ids: userIds }, me)) setShowAll(true);
+                    }}
                 />
             )}
             {deleting && (
@@ -159,8 +192,9 @@ export const BookingsSection = ({
                     onClose={() => setDeleting(null)}
                     onConfirm={() => remove(deleting, () => setDeleting(null))}
                 >
-                    «{deleting.title}» e il relativo file verranno eliminati
-                    definitivamente.
+                    {deleting.storage_path
+                        ? `«${deleting.title}» e il relativo file verranno eliminati definitivamente.`
+                        : `«${deleting.title}» verrà eliminato definitivamente.`}
                 </ConfirmDialog>
             )}
         </Stack>
